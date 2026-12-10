@@ -31,6 +31,8 @@ MAX_DRAWDOWN = 0.06    # never buy more than 6% below the recent peak
 EXIT_DRAWDOWN = 0.10   # exit if price falls 10% below the recent peak
 MIN_PCT = 20
 MAX_PCT = 100
+MAX_ENTRY_PCT = 60     # never commit more than 60% on a first entry
+MAX_EXTENSION = 0.08   # do not chase price >8% above the slow average
 
 
 def clamp_pct(value):
@@ -74,11 +76,30 @@ class AssetState:
                 return "sell", MAX_PCT
             return "hold", None
 
-        # Flat: enter only on a confirmed uptrend with positive momentum
-        # and without chasing a price already far below its recent peak.
-        if fast > slow and momentum >= BUY_MOMENTUM and drawdown <= MAX_DRAWDOWN:
-            # Size scales with momentum strength: +0.8% -> 20%, +4%+ -> 100%.
-            pct = clamp_pct(20 + (momentum - BUY_MOMENTUM) * 2500)
+        # Flat: enter only on a confirmed uptrend with positive momentum,
+        # without chasing a price far below its peak or stretched far
+        # above its slow average (a late, overextended entry).
+        extension = price / slow - 1.0 if slow > 0 else 0.0
+        if (
+            fast > slow
+            and momentum >= BUY_MOMENTUM
+            and drawdown <= MAX_DRAWDOWN
+            and extension <= MAX_EXTENSION
+        ):
+            # Volatility-adjusted sizing: base size scales with momentum
+            # (+0.8% -> 20%, capped at 60% for a first entry), then is
+            # cut when recent candle-to-candle returns are erratic, so a
+            # single spike cannot command a full-size position.
+            returns = [
+                self.prices[i] / self.prices[i - 1] - 1.0
+                for i in range(max(1, len(self.prices) - SLOW_WINDOW), len(self.prices))
+            ]
+            mean = sum(returns) / len(returns)
+            volatility = math.sqrt(
+                sum((r - mean) ** 2 for r in returns) / len(returns)
+            )
+            base = min(MAX_ENTRY_PCT, 20 + (momentum - BUY_MOMENTUM) * 1600)
+            pct = clamp_pct(base - volatility * 800)
             self.holding = True
             return "buy", pct
 

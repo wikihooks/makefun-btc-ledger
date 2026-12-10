@@ -17,11 +17,15 @@ buys only when all three conditions hold:
 - Momentum: price is at least +0.8% above its level 5 candles ago.
 - Drawdown guard: price is no more than 6% below its recent peak, so
   the bot does not chase a falling market.
+- Extension guard: price is no more than 8% above its 8-candle
+  average, so the bot does not buy a late, overextended spike.
 
-Position size scales with momentum strength, from 20% at the +0.8%
-threshold up to 100% at roughly +4% momentum. While a position is
-open the bot holds instead of adding, which limits turnover and the
-simulated per-fill fee.
+Position size is volatility-adjusted: the base size scales with
+momentum strength from 20% at the +0.8% threshold, capped at 60% for
+a first entry, and is then reduced when recent candle-to-candle
+returns are erratic. A single spike therefore cannot command a
+full-size position. While a position is open the bot holds instead
+of adding, which limits turnover and the simulated per-fill fee.
 
 ## Exit
 
